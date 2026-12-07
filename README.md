@@ -1,8 +1,12 @@
-# Nadi Douglas — Portfolio
+# Nadir Douglas — Portfolio
 
 A cinematic, scroll-directed portfolio for a developer and technology consultant focused on accessible web experiences, automation, and practical business tools.
 
 **Live site:** [nadidoug.com](https://nadidoug.com)
+
+## Professional focus
+
+Digital operations, website delivery, and practical business automation. The projects below demonstrate product workflows and implementation; the technology lists describe the projects rather than claiming independent proficiency in every language.
 
 ## Project overview
 
