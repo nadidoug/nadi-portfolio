@@ -48,7 +48,8 @@ Then open [http://127.0.0.1:4174](http://127.0.0.1:4174).
 
 - [GuapClock](https://github.com/nadidoug/guapclock) — a Java desktop session timer and billing record tool for recording studios.
 - Email Campaign System — a Supabase and Resend workflow for signup, queued email delivery, and unsubscribe handling.
-- [Retro Glow Pong](https://github.com/nadidoug/retropong) — a mobile-friendly HTML5 Canvas game.
+- [JayNova Brands](https://github.com/nadidoug/jaydabrands) — a fictional creative studio and digital-product website demonstration.
+- [Folder Flow](https://github.com/nadidoug/folder-flow) — a Java utility for automating project folder setup.
 
 ## Repository documentation
 
