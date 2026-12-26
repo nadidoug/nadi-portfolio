@@ -1,0 +1,372 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Java code reader</title>
+<style>
+*{box-sizing:border-box;font-variant-ligatures:none}body{margin:0;--paper:white;--ink:#17191d;--line:#d9dce0;--blue:#185bb0;--muted:#586171;--soft:#f5f7fa;font:17px/1.5 system-ui;background:var(--paper);color:var(--ink)}
+@media(prefers-color-scheme:dark){body{color-scheme:dark;--paper:#17191c;--ink:#fafafa;--line:#41454d;--blue:#92c4ff;--soft:#23262d;--muted:#bcc5d1}}
+header{background:#ffda49;color:#191a1b}header>div,main{max-width:1470px;margin:auto;padding:18px 3%}
+h1,h2,p{margin:0 0 12px}h1{font-size:30px;letter-spacing:-1px}h2{line-height:1.22;font-size:26px}
+nav,.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button,input,select{font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:9px 13px;cursor:pointer}
+nav button{background:transparent;border-color:#17191d45;padding:7px 10px;font-size:15px;font-weight:600}
+button:hover:enabled,summary:hover{outline:2px solid currentColor}button[aria-pressed=true],.primary{background:#18191c;color:white;border-color:#18191c}
+button:disabled{cursor:default}button:disabled:not(.option){opacity:.55}
+#settings{justify-content:space-between;font-size:16px}input[type=checkbox]{width:19px;height:19px;vertical-align:middle}
+article{display:grid;gap:18px;margin:20px 0;grid-template-columns:minmax(0,1fr)}
+section,details{border:1px solid var(--line);border-radius:15px;padding:18px;min-width:0;overflow-wrap:anywhere}
+details{margin-bottom:12px}summary{cursor:pointer;font-weight:650}#question{padding:6px 0}#file{padding:0;overflow:hidden;align-self:start}
+#file .bar{padding:10px 16px;background:var(--soft);justify-content:space-between}
+#code{padding:16px 0}code,#code,#typed{font:16px/1.65 Menlo,Consolas,monospace;font-variant-ligatures:none;white-space:pre-wrap;overflow-wrap:anywhere}
+.row{display:grid;grid-template-columns:3em minmax(0,1fr);padding-right:8px}
+.num{text-align:right;padding-right:12px;color:var(--muted);user-select:none}
+.note{color:var(--blue);font-size:.92em}mark{background:#ffe266;color:#121212;border-radius:4px;padding:2px}
+.live{background:var(--soft);box-shadow:inset 5px 0 var(--blue)}
+small,#meta,#stats{color:var(--muted);font-size:15px}#meta{margin-bottom:9px;font-weight:600}
+.option{width:100%;display:flex;align-items:center;text-align:left;gap:14px;margin-bottom:10px;min-height:54px}
+.option b{border:1px solid currentColor;border-radius:6px;padding:2px 9px}
+.good,.bad{padding:8px;border-radius:8px;display:block;margin:6px 0}
+.good{background:#d8f7e4;color:#105534;border-color:#26804a}.bad{background:#ffe2e1;color:#8e151b;border-color:#cc3b3b}
+#typed{width:100%;cursor:text;margin-bottom:8px}#feedback,#steps{margin:14px 0}
+#steps:not(:empty){padding:12px;background:var(--soft);border-left:4px solid var(--blue)}
+#sheet div,#report div{border-top:1px solid var(--line);padding:10px 0}#sheet code{color:var(--blue);display:block}
+@media(min-width:920px){article{grid-template-columns:minmax(0,1.58fr) minmax(350px,1fr);grid-template-rows:auto 1fr;gap:12px 26px}#file{grid-area:1/1/3/2}#test{align-self:start}}
+@media(max-width:600px){#code,.row code{font-size:14px}.row{grid-template-columns:2.2em}section{padding:12px}nav{flex-wrap:nowrap;overflow:auto;padding:3px}nav button{white-space:nowrap}}
+</style>
+<header><div><h1>Java code reader</h1><nav id="nav" aria-label="Practice modules"></nav></div></header>
+<main><div class=bar id=settings><label>Comments <select id=comments><option>Every line</option><option selected>Main lines</option><option>Off</option></select></label><label><input type=checkbox id=typebox> Let me type the blanks</label><strong id=score></strong></div>
+<article><div id=question><div id=meta></div><h2 id=ask></h2><div id=goal></div><small id=stats></small></div>
+<section id=file><div class=bar><b>Main.java</b><button id=copy>Copy code</button></div><div id=code></div></section>
+<section id=test><div id=choices></div><div id=feedback aria-live=polite></div><div id=steps aria-live=polite></div><div class=bar><button id=back hidden>Back</button><button id=walk>Walk me through it</button><button id=next class=primary>Skip this one</button></div></section></article>
+<details id=help><summary>What do I type where?</summary><div id=sheet></div></details>
+<details><summary>My practice record</summary><p>Guide me moves up after six correct answers per module. Independent streaks count only with comments off, the sheet closed and no walkthrough. Writing a blank is tracked separately from choosing an answer. Aim for three in a row per skill.</p><div id=report></div></details>
+<small id=storage>CTP-150 · Offline practice · Progress saved in this browser</small></main>
+<script>
+const modules=['Guide me','Methods','Classes','Decisions','Loops','Arrays','2D & lists','Object design','Strings','Inheritance','Polymorphism','Files & exceptions','Recursion']
+const chapters=['','1, 2, 5','6','3','4','7','7','8','9','10','10','11','15']
+const pick=a=>a[Math.floor(Math.random()*a.length)], rand=(a,b)=>a+Math.floor(Math.random()*(b-a+1))
+const bank=[]
+function unit(m,title,build){bank.push({m,title,build})}
+function make(id){
+ const {m,title,build}=bank[id],a=rand(3,9),b=rand(1,2),n=rand(3,5)
+ let main=[],fields=[],trace=[],spec,answer,why,wrong=[],imports=''
+ const line=(s,note='',top=false)=>{let row={s,note};(top?fields:main).push(row);return row}
+ const head=(s,c)=>line(s,c,true)
+ const step=(row,state)=>trace.push({row,state})
+ function target(row,role,alts,bad,read){
+  spec={row,role,alts:alts.split('|'),bad:bad.split('|'),read}
+ }
+ function end(expr,value,reason,decoys=[],note='Display the value inside the parentheses.'){
+  let row=line('System.out.println('+expr+');',note)
+  answer=String(value);why=reason;wrong=decoys.map(String)
+  step(row,'Console → '+answer+'. '+reason);return row
+ }
+ function io(){imports='import java.io.*;'}
+ build({a,b,n,line,head,step,target,end,io})
+ let rows=[]
+ function add(s,note=''){rows.push({s,note})}
+ if(imports)add(imports,'Make Java’s file and stream classes available.')
+ add('public class Main','Name the class Main and save it in Main.java.')
+ add('{');rows.push(...fields);add('public static void main(String[] args)'+(imports?' throws Exception':''),'Java starts here. Put the instructions inside the braces.');add('{');rows.push(...main);add('}');add('}')
+ let depth=0
+ for(let row of rows){
+  if(row.s=='}')depth--
+  row.depth=depth;row.s='    '.repeat(depth)+row.s
+  if(row.s=='    '.repeat(depth)+'{')depth++
+ }
+ let token=spec.row.s.split('@')[1]
+ let src=(v=token)=>rows.map(r=>r.s.replace(/@.*?@/,()=>v)).join('\n')
+ let noise=[...new Set([...wrong,String(Number(answer)+1),String(Number(answer)-1),String(a),String(b),'0','1','No output','Compilation error'].filter(x=>x!=answer&&x!='NaN'))].slice(0,3)
+ return {id,m,title,rows,trace,spec,token,src,answer,why,noise}
+}
+const alt='Argument|Parameter|Field',basic='Field|Constructor|Method call',ops='Comparison|Assignment|Argument',arrayRoles='Array length|Index|Array element'
+function method(title,header,body,call,compute,role,alts,bad,read){
+ unit(1,title,({a,b,head,line,target,step,end})=>{
+ let h=head(header,'Write the result type, method name and inputs in order.');head('{')
+ let r=head(body,'Use the input inside the method.');head('}')
+ let p=line('int value = '+a+';','Give this variable its starting value.')
+ let [v,desc,local]=compute(a,b)
+ step(p,"value = "+a);step(h,"Copy value into the local input. value = "+a+", x = "+a);step(r,"value = "+a+" • "+local)
+ let last=end(call,v,desc,[a,a+1,a*2,a-1])
+ target(header.includes('@')?h:body.includes('@')?r:last,role,alts,bad,read)
+ })
+}
+method('Method inputs','static int twice(@int x@)','return x * 2;','twice(value)',a=>[a*2,'The method receives a copy and doubles it.','x = '+a+' → multiply by 2'],'Parameter declaration','Argument|Return statement|Field','x|x int|String x','Declare an integer input named x.')
+method('Calling a method','static int next(int x)','return x + 1;','next(@value@)',a=>[a+1,'The call supplies value. The method adds one.','x = '+a+' → add 1'],'Argument','Parameter declaration|Field|Method name','int value|x|value()','Supply the existing variable to the call.')
+method('Method result','static @int@ square(int x)','return x * x;','square(value)',a=>[a*a,'Multiply the input by itself and send back the whole number.','x = '+a+' → x × x'],'Return type','Method name|Argument|Parameter','void|boolean|String','Declare what kind of value comes back.')
+method('Sending a result','static int less(int x)','@return@ x - 1;','less(value)',a=>[a-1,'The expression after return goes back to the caller.','x = '+a+' → subtract 1'],'Return keyword',basic,'void|break|returns','Send the value back and leave the method.')
+unit(1,'Copies of primitive values',({a,b,line,head,step,target,end})=>{
+ let h=head('static @void@ change(int x)','Choose the method’s result type, then list its input.');head('{');let r=head('x += '+b+';','Change the local variable.');head('}')
+ let x=line('int score = '+a+';'),p=line('change(score);','Send the current score into the method.')
+ step(x,'score = '+a);step(p,'score = '+a+', local x = '+a);step(r,'x = '+(a+b)+' inside change. Return to main.');end('score',a,'The method changed its own copy. The original score stays '+a+'.',[a+b,b,0])
+ target(h,'No-value return type',basic,'int|double|boolean','Declare that change sends no result back.')
+})
+unit(1,'Powers and Math',({a,line,target,step,end})=>{
+ let p=line('double side = '+a+';');let q=line('double area = Math.@pow@(side, 2);','Use a Math operation to square the side.')
+ step(p,'side = '+a+'.0');step(q,'area gets '+a+' × '+a);end('area',a*a+'.0','The second input is the exponent. A double prints with a decimal.',[2*a+'.0',a*a,a+2+'.0'])
+ target(q,'Static method name',alt,'Pow|sqrt|power','Call the class method that raises a number to a power.')
+})
+unit(1,'Whole-number division',({a,line,step,target,end})=>{
+ let x=a*2+1,p=line('int points = '+x+';');step(p,'points = '+x)
+ let r=line('@double@ mean = points / 2;','Store the result in a decimal variable.');step(r,'Both operands are integers. Divide '+x+' by 2 before storing.')
+ end('mean',a+'.0','Integer division drops the fraction before conversion to double.',[a,a+0.5,a+1+'.0'])
+ target(r,'Variable type',alt,'String|boolean|Double[]','Declare a double variable called mean.')
+})
+for(let k=0;k<6;k++)unit(2,['Instance fields','Creating an account','Reading a field','Updating a field','Shared references','Making an object'][k],({a,b,line,head,target,step,end})=>{
+ let f=head('private int '+(k==0?'@balance@':'balance')+';','Declare data that belongs to each account.')
+ let h=head('public '+(k==1?'@Main@':'Main')+'(int amount)','Initialize each new account.');head('{');let init=head('balance = amount;');head('}')
+ let g=head('public int '+(k==2?'@getBalance@':'getBalance')+'()','Read the stored amount.');head('{');let ret=head('return balance;');head('}')
+ if(k==3){head('public void setBalance(int balance)','Accept a new amount.');head('{');let s=head('@this.balance@ = balance;','Update the field using the incoming value.');head('}');target(s,'Instance field access','Parameter declaration|Constructor|Method call','balance|this.amount|this.balance()','Use this to select the field of the current object.')}
+ let p=line('Main account = '+(k==5?'@new@':'new')+' Main('+a+');','Build an account with an initial amount.')
+ step(p,'Pass '+a+' as amount.');step(init,'amount = '+a+' • account.balance = '+a)
+ if(k==0)target(f,'Field name','Local variable|Argument|Parameter','"balance"|balance()|int balance','Name an integer field on each object.')
+ if(k==1)target(h,'Constructor name','Return type|Getter|Argument','void Main|Account|main','Use the class name with no return type.')
+ if(k==2)target(g,'Getter name','Setter name|Constructor name|Field name','balance|setBalance|getbalance','Name the method that reads the field.')
+ if(k==5)target(p,'Object creation keyword',basic,'create|Main|this','Create a new instance.')
+ if(k==3)step(line('account.setBalance('+(a+b)+');'), 'Send '+(a+b)+' to the setter. Old balance = '+a)
+ if(k==4){let q=line('Main copy = @account@;','Let two variables point to the same account.');target(q,'Object reference','Constructor|Field|Parameter','new Main(0)|Main|account()','Copy a reference to share one object.');step(q,'copy and account both refer to balance '+a);step(line('copy.balance += '+b+';'),'Increase the shared balance by '+b+'.')}
+ step(ret,'Read balance from the object referenced by account.')
+ end('account.getBalance()',a+([3,4].includes(k)?b:0),k==4?'The two names refer to one account. Changing it through copy changes what account reads.':k==3?'The setter replaces the field. The getter reads its new value.':'Construction stores the amount. The getter returns it.',[a,a+b,b,0])
+})
+for(let k=0;k<3;k++)unit(3,['Comparing x and y','Both conditions','Either condition'][k],({a,b,n,line,step,target,end})=>{
+ let x=a,y=n,op=['>','&&','||'][k],test=k?'x > 5 @'+op+'@ y == 4':'x @>@ y'
+ let v=[x>y,x>5&&y==4,x>5||y==4][k]
+ let p=line('int x = '+x+', y = '+y+';');step(p,'x = '+x+', y = '+y)
+ let q=line('boolean ok = '+test+';','Check '+['whether x is greater than y.','whether both tests pass.','whether at least one test passes.'][k]);step(q,k?'First test: '+(x>5)+' • second test: '+(y==4):'Compare '+x+' with '+y)
+ target(q,['Relational operator','Logical AND','Logical OR'][k],k?'Assignment|Increment|Method call':'Assignment|Argument|Increment',k?'and|or|=>':'gt|=>|===',['Test whether the left value is larger.','Require both tests to pass.','Allow either test to pass.'][k])
+ end('ok',v,k?'The tests are '+(x>5)+' and '+(y==4)+'. '+(k==1?'Both must pass.':'One true test is enough.'):'Compare the values using >.',[!v,a,n])
+})
+unit(3,'Branch order',({a,line,target,step,end})=>{
+ let p=line('int x = '+a+';'),r=line('int fee;'),q=line('@if@ (x > 6)','Check the first price bracket.');step(p,'x = '+a)
+ for(let [j,fee] of [30,20,10].entries()){
+ let s=j==0?q:line(j==1?'else if (x > 4)':'else','Consider this path only if earlier tests failed.')
+ step(s,'x = '+a+' • check bracket '+(j+1));line('{');let l=line('fee = '+fee+';');line('}')
+ if(a>[6,4,0][j]){step(l,'x = '+a+' • fee = '+fee);for(let u=j+1;u<3;u++){line(u==1?'else if (x > 4)':'else');line('{');line('fee = '+[30,20,10][u]+';');line('}')}break}
+ }
+ target(q,'Conditional keyword',basic,'else|elseif|case','Begin a decision with a true or false test.');let v=a>6?30:a>4?20:10;end('fee',v,'Only the first matching branch sets the fee.',[10,20,30,0])
+})
+for(let k of [0,1])unit(3,k?'Switch paths':'Case selection',({a,line,target,step,end})=>{
+ let p=line('int cost = '+a+';'),q=line('@switch@ (cost % 2)','Choose a starting case from the remainder.');step(p,'cost = '+a);step(q,'Remainder = '+a%2)
+ line('{');line('case 0:');let u=line('    cost += 2;');if(!k)line('    break;');line('case 1:');let v=line('    cost += 5;');line('    break;');line('}')
+ let x=a;if(a%2==0){x+=2;step(u,'cost = '+x)}if(a%2||k){x+=5;step(v,'cost = '+x)}
+ target(q,'Selection keyword',basic,'if|case|select','Select a case by matching a value.');end('cost',x,k?'Without a break, execution continues into the next case until it hits a break.':'A break exits the switch after one case.',[a,a+2,a+5,a+7])
+})
+unit(3,'Testing a condition',({a,head,line,step,target,end})=>{
+ let h=head('static @boolean@ odd(int z)','Choose a result type for a true or false test.');head('{');let r=head('return z % 2 != 0;');head('}');step(h,'z = '+a);step(r,'z % 2 = '+a%2)
+ target(h,'Return type',alt,'int|void|bool','Declare a method that returns true or false.');end('odd('+a+')',!!(a%2),'An odd integer has a nonzero remainder after division by two.',[!(a%2),1,0])
+})
+for(let k=0;k<6;k++)unit(4,['Running totals','While loop','Do-while loop','Nested loops','Counting matches','Post-increment'][k],({a,b,n,line,step,target,end})=>{
+ let v=0,p=line('int total = 0;','Start the running value once, outside the loop.');step(p,'total = 0')
+ if(k==5){let r=line('int i = '+a+';'),q=line('total = i@++@;','Use the old value, then increase the counter.');step(r,'i = '+a+', total = 0');step(q,'total gets the old i. Now i = '+(a+1));target(q,'Post-increment operator',ops,'--|+|+=','Use i first, then increase it by one.');end('total + i',2*a+1,'The old and new values are added together.',[a,a+1,2*a]);return}
+ let wh=k==1||k==2,limit=k==3?2:n
+ if(wh)step(line('int i = 1;'),'i = 1, total = 0')
+ let h=line(wh?k==1?'@while@ (i <= '+n+')':'@do@':'@for@ (int i = 1; i <= '+limit+'; i++)','Repeat the block as the counter moves forward.')
+ target(h,'Loop keyword',basic,wh?k==1?'when|for|do':'while|for|if':'if|while|foreach','Start the repeated block.')
+ line('{')
+ if(k==3){line('for (int j = 1; j <= '+b+'; j++)','Restart the inner counter on every outer pass.');line('{')}
+ if(k==4){line('if (i % 2 == 0)','Check whether the counter is even.');line('{')}
+ let r=line(k>=3?'total++;':'total += i;',k>=3?'Count one more visit.':'Add the counter to the saved sum.')
+ if(k>=3)line('}')
+ let inc=wh?line('i++;'):null;line('}');if(k==2)line('while (i <= '+n+');')
+ for(let i=1;i<=limit;i++){step(h,'i = '+i+' • total = '+v);for(let j=1;j<=(k==3?b:1);j++){if(k==4&&i%2)continue;let old=v;v+=k>=3?1:i;step(r,'i = '+i+(k==3?' • j = '+j:'')+' • total = '+old+' + '+(v-old)+' = '+v)}if(inc)step(inc,'i = '+(i+1)+' • total = '+v)}
+ end('total',v,['Each pass adds i to the saved sum.','The test happens before each pass.','The body runs before the condition is tested.','Count every inner pass for each outer pass.','Only even values increase the count.'][k],[limit,limit+1,v-limit,v+1])
+})
+for(let k=0;k<14;k++)unit(5,['Index lookup','Array size','Running sum','Highest value','Lowest value','Decimal average','Linear search','Count above a limit','Array input','Returning an array','Two names, one array','Parallel arrays','Swap two entries','Index limits'][k],({a,b,n,line,head,step,target,end})=>{
+ let arr=[a,b,a+2,n],v=0,decl='int[] data = {'+arr.join(', ')+'};',fmt=()=> 'data = ['+arr.join(', ')+']',h,r
+ if(k==8||k==9){
+ h=head(k==8?'static int first(@int[]@ list)':'static @int[]@ pair(int x)','Give the method a result type and typed input.');head('{');r=head(k==8?'return list[0];':'return new int[] {x, x + 1};');head('}')
+ target(h,k==8?'Array parameter type':'Array return type',basic,'int|int()|String[]','Use the type for a list of integers.')
+ if(k==9){let p=line('int[] data = pair('+a+');');step(p,'Call pair with '+a);step(r,'x = '+a+' • build two entries.');end('data[1]',a+1,'The second position stores x plus one.',[a,1,2]);return}
+ }
+ let p=line(decl,'Store four integers. Positions begin at zero.');step(p,fmt())
+ if(k==8){step(h,'list points to data. '+fmt());step(r,'Read position zero.');end('first(data)',a,'The method reads the first element.',[b,n,0]);return}
+ if(k<2||k==13){
+ let q=end(k==0?'data[@'+b+'@]':k==1?'data.@length@':'data[@data.length@]',k==0?arr[b]:k==1?4:'ArrayIndexOutOfBoundsException',k==0?'Count from zero to reach index '+b+'.':k==1?'The size counts every slot, including slot zero.':'Index 4 is outside the valid range 0 through 3. Java stops with an exception.',k==0?[arr[b-1],b,arr[b+1]]:[3,4,n,0],k==0?'Read position '+b+' counting from zero.':k==1?'Display how many slots exist.':'Try the position just beyond the last one.')
+ target(q,k==1?'Length field':k==0?'Index':'Out-of-bounds index',k==1?'Method|Parameter|Constructor':'Parameter|Method name|Array declaration',k==0?'0|-1|4':k==1?'length()|size()|count':'data.length - 1|0|1',k==1?'Read the size without parentheses.':'Use a position inside square brackets.');return}
+ if(k>=10){
+ let q,reason
+ if(k==10){q=line('int[] copy = @data@;','Share the same four slots under another name.');target(q,'Array reference','Index|Loop counter|Argument','data[0]|int[]|new int[4]','Copy the reference, so both names point to one array.');step(q,'copy and data share ['+arr+']');let u=line('copy[0] += '+b+';');arr[0]+=b;step(u,fmt());v=arr[0];reason='Both names see the change to slot zero.'}
+ if(k==11){q=line('int[] hours = {2, 3, 4, 5};','Match hours with rates at the same position.');step(q,'hours = [2, 3, 4, 5] • '+fmt());let o=end('data['+b+'] * hours[@'+b+'@]',arr[b]*(2+b),'Use the same position in both arrays to pair a rate with its hours.',[arr[b],b,arr[b]*2],'Multiply the matching entries.');target(o,'Index',basic,'0|3|4','Select the matching position in hours.');return}
+ if(k==12){q=line('int temp = @data[0]@;','Save the first value before replacing it.');target(q,'Array element','Array length|Method name|Parameter','data[2]|data[1]|data','Read the element at position zero.');step(q,'temp = '+a);let u=line('data[0] = data[1];');arr[0]=b;step(u,'temp = '+a+' • '+fmt());let t=line('data[1] = temp;');arr[1]=a;step(t,fmt());v=a;reason='The temporary variable preserves the original first element.'}
+ end(k==12?'data[1]':'data[0]',v,reason,[a,b,0,a+2]);return}
+ let init=[,,0,a,a,0,-1,0][k],test=[,,, 'data[i] > result','data[i] < result',null,'data[i] == '+arr[b],'data[i] > '+n][k]
+ v=init;step(line('int result = '+(k==3||k==4?'data[0]':init)+';','Keep the current result outside the loop.'),'result = '+v)
+ let loop=line('for (int i = 0; i < data.@length@; i++)','Visit every valid position.');target(loop,'Length field','Method|Element|Parameter','size()|length()|count','Read the number of slots without parentheses.')
+ line('{');let cond;if(test){cond=line('if ('+test+')','Only update when the test passes.');line('{')}
+ let u=line(k==7?'result++;':k==6?'result = i;':test?'result = data[i];':'result += data[i];','Update the saved result.');if(k==6)line('break;');if(test)line('}');line('}')
+ for(let i=0;i<4;i++){let x=arr[i],ok=k==3?x>v:k==4?x<v:k==6?x==arr[b]:k==7?x>n:true
+ step(loop,'i = '+i+' • data[i] = '+x+' • result = '+v)
+ if(test)step(cond,'i = '+i+' • '+test+' is '+ok)
+ if(ok){let prev=v;v=k==7?v+1:k==6?i:test?x:v+x;step(u,'i = '+i+' • result: '+prev+' → '+v);if(k==6)break}}
+ let avg=v/4
+ end(k==5?'result / (double) data.length':'result',k==5?avg.toFixed(Number.isInteger(avg)?1:2).replace(/(\.\d)0$/,'$1'):v,[,,'Add the element at each position, not its index.','Keep the largest value found so far.','Keep the smallest value found so far.','Divide by the size as a double to keep the fraction.','Stop at the first match and report its position.','Count only values strictly above the limit.'][k],[4,arr[3],arr[b],v,Math.floor(avg)])
+})
+for(let k of [0,1,2])unit(6,['Rows and columns','List insertion','Removing by position'][k],({a,b,n,line,target,step,end})=>{
+ if(!k){let p=line('int[][] grid = {{'+a+', '+b+'}, {'+n+', 0}};','Create two rows with two columns each.');step(p,'grid = [['+a+', '+b+'], ['+n+', 0]]');let r=line('grid@'+ '[1][0]'+'@ += '+a+';','Update the first column of the second row.');target(r,'Row and column indexes',basic,'[0][1]|[0][0]|[1]','Use row first, column second.');step(r,'Add '+a+' to '+n+' at row 1, column 0.');end('grid[1][0]',n+a,'Row and column numbers both start at zero.',[a,n,b]);return}
+ let p=line('java.util.ArrayList<Integer> ids = new java.util.ArrayList<>();','Make a growable list of integers.');step(p,'ids = []')
+ step(line('ids.add('+a+');'),'ids = ['+a+']');step(line('ids.add('+b+');'),'ids = ['+a+', '+b+']')
+ let r=line(k==1?'ids.@add@(0, '+n+');':'ids.@remove@(0);',k==1?'Insert at the front.':'Delete the first entry.');target(r,'Method name',alt,k==1?'append|insert|push':'removeAt|delete|pop','Call the operation on the list.');step(r,k==1?'Insert '+n+' before '+a+'.':'Move the remaining item to the front.');end('ids.get(0)',k==1?n:b,'Positions shift when an item is inserted or removed.',[a,n,b,0])
+})
+unit(7,'Overloaded methods',({a,head,step,end,target})=>{
+ for(let t of ['int','double']){head('static int price('+t+' x)','Choose a method by the input type.');head('{');head('return '+(t=='int'?a:a+3)+';');head('}')}
+ let o=end('price(@'+a+'.0@)',a+3,'The decimal literal selects the double parameter.',[a,a+'.0',0],'Call the version for a double with '+a+' as a decimal literal.');target(o,'Argument','Field|Parameter|Return type',a+'|int|double','Pass a decimal literal.');step(headFix(),'Compare the type inside the call with each parameter type.')
+ function headFix(){return o}
+})
+for(let k of [0,1])unit(7,k?'Shared class fields':'One object inside another',({a,b,head,line,step,target,end})=>{
+ if(k){let f=head('static int count = '+a+';','Give the class one shared count.');let q=head('Main()');head('{');let r=head('count++;');head('}');step(f,'count = '+a);for(let x of [1,2]){let p=line('Main obj'+x+' = new Main();');step(p,'Create object '+x);step(r,'count = '+(a+x))}let o=end('Main.@count@',a+2,'Each construction increments the same class field.',[a,a+1,2]);target(o,'Static field','Local variable|Parameter|Constructor','obj1|count()|obj2','Read the field through the class name.');return}
+ head('static class Item');head('{');head('int price = '+a+';');head('}');let f=head('Item item = @new@ Item();','Create an Item as part of each order.');let q=line('Main order = new Main();');step(q,'Create order.');step(f,'order.item.price = '+a);target(f,'Object creation keyword',basic,'create|Item|void','Build an object to store in another object.');end('order.item.price * '+b,a*b,'Read the nested item price and multiply by quantity.',[a+b,b,0])
+})
+for(let k of [0,1,2,3])unit(8,['Character position','Part of a string','Parsing text','Building text'][k],({a,b,line,step,end,target})=>{
+ let word=pick(['Nadir','Logan','Frodo','Jalen']),q=line(k==2?'String text = "'+a+'";':k==3?'StringBuilder text = new StringBuilder("'+word+'");':'String text = "'+word+'";','Store text for the next operation.')
+ step(q,'text = '+(k==2?a:word))
+ let method=['charAt','substring','parseInt','append'][k],exp=['text.@charAt@('+b+')','text.@substring@(1, '+(b+2)+')','Integer.@parseInt@(text) + 2','text.@append@('+a+')'][k]
+ let o=end(exp,[word[b],word.slice(1,b+2),a+2,word+a][k],['Index zero is the first character.','Include the start, exclude the end.','Convert the digits to an integer before adding.','Attach the new value to the end.'][k],k==2?[a+'2',a,2]:[word,word[0],word.slice(1),a+word],['Read one character.','Extract a section of text.','Convert text to an integer.','Attach a value to the end.'][k]);target(o,'Method name',alt,['char|get|charat','slice|subString|cut','parse|intValue|toInt','push|add|concat'][k],'Call '+method+' using the displayed input.')
+})
+for(let k=0;k<5;k++)unit(k<2?9:10,['Inherited behavior','Parent method call','Runtime dispatch','Abstract method','Interface contract'][k],({a,b,head,line,step,end,target})=>{
+ let h=head(k==4?'interface Card':k==3?'static abstract class Card':'static class Card','Define a type shared by cards.');head('{')
+ let parent=head(k==4?'int fee();':k==3?'@abstract@ int fee();':'int fee()','Describe the operation each card provides.')
+ if(k<3){head('{');head('return '+a+';');head('}')}head('}')
+ let c=head(k==4?'static class Gift @implements@ Card':k==0?'static class Gift @extends@ Card':'static class Gift extends Card','Connect the specific card to its general type.');head('{')
+ let f
+ if(k){head('public int fee()');head('{');f=head(k==1?'return @super@.fee() + '+b+';':'return '+(a+b)+';');head('}')}
+ head('}')
+ let p=line(k==2?'Card card = new @Gift@();':'Card card = new Gift();','Create the specific card and keep a general reference.')
+ step(p,'card points to a Gift object.');step(k?f:parent,k==1?'Call Card.fee() first, then add '+b+'.':k?'Check the implementation in Gift.':'Gift inherits fee from Card.')
+ target([c,f,p,parent,c][k],['Inheritance keyword','Parent reference','Concrete class name','Abstract modifier','Interface implementation keyword'][k],alt,['implements|inherits|extend','parent|base|Super','Card|card|new Gift','void|static|virtual','extends|implement|inherits'][k],['Inherit the parent class.','Use the parent version.','Build the more specific type.','Declare an operation without a body.','Agree to provide the interface methods.'][k])
+ end('card.fee()',k?a+b:a,k==1?'The parent returns '+a+' before the addition.':k?'The object is a Gift, so Java runs its fee method.':'Gift uses the method defined by Card.',[a,a+b,b,0])
+})
+for(let k=0;k<5;k++)unit(11,['Catching bad input','Finally block','Text file','Random file access','Serialization'][k],({a,b,line,step,end,target,io})=>{
+ if(k<2){let p=line('int result = '+a+';');step(p,'result = '+a);line('try');line('{');let x=line('result = Integer.parseInt("'+a+'x");','Try to read an integer from text.');line('}');let h=line((k?'catch':'@catch@')+' (NumberFormatException e)','Handle a failed conversion.');line('{');let r=line('result += '+b+';');line('}');step(x,'The text includes x. Conversion fails before assignment.');step(r,'result = '+(a+b))
+ if(k){h=line('@finally@','Run this cleanup on either path.');line('{');let v=line('result++;');line('}');step(v,'Add one more to result.')}
+ target(h,k?'Cleanup keyword':'Exception handler keyword',basic,k?'final|else|catch':'except|throws|finally',k?'Run cleanup after the handler.':'Handle a matching error.');end('result',a+b+k,'Conversion fails, so the handler adds '+b+'.'+(k?' Cleanup then adds one.':''),[a,0,b,a+b]);return}
+ io()
+ if(k==4){let p=line('ByteArrayOutputStream bytes = new ByteArrayOutputStream();','Hold the saved bytes in memory.');step(p,'bytes is empty.');line('ObjectOutputStream out = new ObjectOutputStream(bytes);');let w=line('out.@writeObject@("ID'+a+'");','Save a String object as bytes.');line('out.close();');step(w,'The bytes now encode the text ID'+a+'.');let r=line('ObjectInputStream in = new ObjectInputStream(\n    new ByteArrayInputStream(bytes.toByteArray()));'.replace('\n    ',''));step(r,'in reads the same saved bytes.');target(w,'Serialization method',alt,'writeInt|save|readObject','Write an entire object to the stream.');end('in.readObject()','ID'+a,'Reading the object restores the original text.',[a,'null','ID']);return}
+ let p=line('File file = File.createTempFile("demo", ".txt");','Create a temporary file.');line('file.deleteOnExit();');step(p,'file starts empty.')
+ if(k==2){line('PrintWriter out = new PrintWriter(file);');let w=line('out.println('+a+');');line('out.close();');step(w,'Write '+a+' as text.');let r=line('java.util.Scanner in = new java.util.Scanner(file);','Open the saved text.');step(r,'Scanner is at the first number.');let o=end('in.@nextInt@() + '+b,a+b,'Read the text as an integer before adding.',[a,''+a+b,b],'Read the next int and add the second number.');target(o,'Input method',alt,'nextLine|next|readInt','Read an integer from a scanner.');line('in.close();')}
+ else{line('RandomAccessFile f = new RandomAccessFile(file, "rw");','Open the file for reading and writing.');for(let x of [a,b])step(line('f.writeInt('+x+');'),'Write '+x+' at byte '+(x==a?0:4));let q=line('f.@seek@(0);','Move back to the first byte.');step(q,'Position = 0. Each int uses four bytes.');target(q,'File positioning method',alt,'skip|move|position','Move to a byte position in the file.');end('f.readInt()',a,'Reading starts at byte zero, where the first integer was written.',[b,4,8]);line('f.close();')}
+})
+for(let k of [0,1,2])unit(12,['Range sum','Recursive subtraction','Factorial'][k],({a,b,n,head,step,target,end})=>{
+ let h=head('static int solve(int x)','Each call has its own copy of x.');head('{');let q=head('if (x < '+(k==1?b+1:2)+')','Check the stopping condition.');head('{');let r=head('return x;');head('}');let u=head('return '+(k==1?'':k?'x * ':'x + ')+'@solve@(x - '+(k==1?b+1:1)+');','Call this method again with a smaller input.');head('}')
+ function run(x){step(h,'Start solve('+x+'). Local x = '+x);if(x<(k==1?b+1:2)){step(r,'Stop here and return '+x+'.');return x}
+ let sub=run(x-(k==1?b+1:1)),v=k==1?sub:k?x*sub:x+sub;step(u,'Back at x = '+x+' • return '+(k==1?'':x+(k?' × ':' + '))+sub+' = '+v);return v}
+ let x=k==1?a:n;let v=run(x);target(u,'Recursive method name',alt,'return|x|Solve','Call the same method with a smaller number.');end('solve('+x+')',v,['Add the waiting values as each call finishes.','Subtract repeatedly until the remaining value is below '+(b+1)+'.','Multiply the waiting values as each call finishes.'][k],[x,x-1,x*2,0])
+})
+const $=id=>document.getElementById(id), esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+let p={mode:0,guide:1,count:0,total:0,right:0,turn:0,last:-1,retry:[],log:{},comments:1,type:false}
+try{Object.assign(p,JSON.parse(localStorage.javaReader12||'{}'))}catch{}
+function save(){try{localStorage.javaReader12=JSON.stringify(p)}catch{$('storage').textContent='Storage unavailable. Progress lasts for this session.'}}
+let q,k,key,opts,done,stepNo,used,typed,review,skill
+const kinds=['Output','Blank','Vocabulary','Typed blank']
+$('comments').selectedIndex=p.comments;$('typebox').checked=p.type
+;[...modules,'Mix 1 to 5','Mix all 12'].forEach((name,i)=>{
+ let b=document.createElement('button');b.textContent=(i&&i<=12?i+' ':'')+name
+ b.onclick=()=>{p.mode=i;nextQ()};$('nav').append(b)
+})
+function nextQ(){
+ let m=p.mode||p.guide, pool=bank.map((_,i)=>i).filter(i=>i!==p.last&&(m===14||m===13&&bank[i].m<=5||bank[i].m===m))
+ let due=p.retry.findIndex(r=>r.at<=p.turn&&r.id!==p.last&&(pool.includes(r.id)||!p.mode))
+ review=due>=0
+ let id=review?p.retry.splice(due,1)[0].id:pick(pool.filter(i=>!p.retry.some(r=>r.id===i)))??pick(pool)
+ q=make(id);p.last=id;k=p.turn++%3;key=[q.answer,q.token,q.spec.role][k]
+ opts=[key,...[q.noise,q.spec.bad,q.spec.alts][k]]
+ for(let i=3;i;i--){let j=rand(0,i);[opts[i],opts[j]]=[opts[j],opts[i]]}
+ done=false;stepNo=-1;used=p.comments!==2||$('help').open;typed=p.type&&k===1
+ $('feedback').innerHTML='';$('next').textContent='Skip this one';$('copy').textContent='Copy code'
+ $('ask').textContent=['What does this program print?','What goes in the blank?','What is the highlighted part called?'][k]
+ $('goal').textContent=k===1?'Target output — '+q.answer+'. '+(typed?'Type only the missing Java. Match the names in the example.':'Choose the missing Java.'):''
+ $('meta').textContent=(review?'Review · ':'')+'Module '+q.m+' · '+modules[q.m]+' / '+(k===0?q.title:kinds[k])+' · Ch. '+chapters[q.m]
+ Array.from($('nav').children).forEach((b,i)=>b.setAttribute('aria-pressed',p.mode===i))
+ choices();render();stats();save()
+}
+function choices(){
+ if(k===1){
+ let task=({0:'Declare x as a whole-number input.',1:'Pass the existing variable.',2:'Use the whole-number result type.',6:'Use the usual 64-bit decimal type.',13:'Use strict greater than.',14:'Require both conditions.',15:'Accept either condition.',25:'Use one operator to increase the counter by one.',26:'Use a single digit. If repeated, use position '+q.token+' counting from zero.',37:'Match the position in data.',39:'Use the array size expression as the index.',43:q.spec.row.note+' Use one decimal place.'})[q.id]||''
+ if(q.id===26)task='Read the '+['first','second','third','fourth'][q.token]+' entry. Use a single digit.'
+ if(q.token==='length')task='Use the array property for its size.'
+ $('goal').textContent='Target result — '+q.answer+'. '+task+(typed?' Type just the missing part. Match the example syntax.':'')
+ }
+
+ skill=q.id+'-'+(typed?3:k)
+ if(typed){
+ $('choices').innerHTML='<form><input id=typed aria-label="Missing Java" autocomplete=off autocapitalize=off spellcheck=false placeholder="Type the missing part" required><button>Check answer</button></form>'
+ $('choices').firstChild.onsubmit=e=>{e.preventDefault();if($('typed').value.trim())grade($('typed').value)}
+ }else{
+ $('choices').innerHTML=opts.map((v,i)=>'<button class=option><b>'+'ABCD'[i]+'</b><code>'+esc(v)+'</code></button>').join('')
+ Array.from($('choices').children).forEach((b,i)=>b.onclick=()=>grade(opts[i]))
+ }
+}
+function stats(){
+ $('score').textContent=p.right+' / '+p.total+' correct'
+ $('stats').textContent=(!p.mode?(p.guide===14?'Mixed practice':'Guide · Module '+p.guide+' · '+p.count+'/6 right'):'Manual practice')+'   ·   '+(used?'Guided':'Independent')+'   ·   Streak '+(p.log[skill]?.streak||0)
+ $('report').innerHTML=Object.entries(p.log).map(([s,r])=>{
+ let [i,t]=s.split('-');return '<div><b>'+bank[i].m+' · '+esc(bank[i].title)+' / '+kinds[t]+'</b><br>'+r.right+'/'+r.total+' right · '+r.solo+' independent correct · '+r.streak+' in a row · '+(r.total-r.right)+' misses'+(r.last?'<br>Last miss — '+esc(r.last):'')+'</div>'
+ }).join('')||'Answer your first question to start a record.'
+}
+function render(){
+ let t=q.trace[stepNo],hide=k===1&&!done
+ $('copy').disabled=hide
+ $('code').innerHTML=q.rows.map((r,i)=>{
+ let target=r===q.spec.row,txt=esc(r.s).replace(/@.*?@/,()=>'<mark>'+esc(hide?'______':q.token)+'</mark>')
+ let note=r.note||(r.s.trim()==='{'?'Open this block.':r.s.trim()==='}'?'Close this block.':'Read this instruction in order.')
+ if(target&&k&&!done)note='Focus on the highlighted part.'
+ return (p.comments===0||p.comments===1&&r.note?'<div class="row note"><span></span><span>// '+esc(note)+'</span></div>':'')+'<div class="row '+(t?.row===r?'live':'')+'"><span class=num>'+(i+1)+'</span><code>'+txt+'</code></div>'
+ }).join('')
+ $('steps').textContent=t?'Step '+(stepNo+1)+' · Line '+(1+q.rows.indexOf(t.row))+' — '+t.state:''
+ $('back').hidden=!t
+ let stop=stepNo>=q.trace.length-1-(done?0:1)
+ $('walk').disabled=stop&&!done;$('walk').textContent=stop?(done?'Replay':'Answer to finish'):t?'Next step':'Walk me through it'
+}
+const tokens=s=>s.match(/"[^"]*"|\w+|\+\+|--|&&|\|\||==|!=|>=|<=|\S/g)||[]
+function grade(v){
+ if(done)return
+ done=true
+ let ok=typed?JSON.stringify(tokens(v))===JSON.stringify(tokens(key)):v===key
+ let r=p.log[skill]??={right:0,total:0,solo:0,streak:0}
+ r.total++;p.total++
+ if(ok){
+ p.right++;r.right++;if(!used){r.solo++;r.streak++}
+ if(!p.mode&&p.guide===q.m&&++p.count===6){p.count=0;p.guide=p.guide===12?14:p.guide+1}
+ }else{
+ r.streak=0;r.last=v.slice(0,80)+' → '+key;p.retry.push({id:q.id,at:p.turn+2})
+ }
+ if(typed){$('typed').disabled=true;$('choices').querySelector('button').disabled=true}
+ else Array.from($('choices').children).forEach((b,i)=>{b.disabled=true;if(opts[i]===key)b.classList.add('good');else if(opts[i]===v)b.classList.add('bad')})
+ let line=q.rows.indexOf(q.spec.row)+1,html='<strong class='+(ok?'good>Correct':'bad>Not quite')+'</strong>'
+ if(!ok&&k===1){
+ let a=tokens(v),b=tokens(key),i=0;while(a[i]===b[i]&&i<b.length)i++
+ let x=a[i]||'',y=b[i]||'',j=0;while(x[j]===y[j]&&j<x.length)j++
+ html+='Line '+line+' · First difference in part '+(i+1)+'. '+(x[j]?'You typed “'+esc(x[j])+'”. ':'Your entry stops early. ')+(y[j]?'Expected “'+esc(y[j])+'”.':'Remove the extra text or separate the words.')
+ if(typed)html+='<p>Checking the example spelling. Other Java expressions may also work.</p>';for(let w of [v,key])html+='<code class='+(w===v?'bad':'good')+'>'+esc(q.spec.row.s.trim()).replace(/@.*?@/,()=>'<u>'+esc(w)+'</u>')+'</code>'
+ }else if(!ok)html+='<p>You chose '+esc(v)+'. The answer is <b>'+esc(key)+'</b>.</p>'
+ html+='<p>'+esc(q.why)+'</p><b>Line '+line+' · '+esc(q.spec.role)+'</b><br><code>'+esc(q.token)+'</code> — '+esc(q.spec.read)
+ if(!ok)html+='<p>Try the walkthrough, then watch for a similar problem.</p>'
+ $('feedback').innerHTML=html;$('next').textContent='Next exercise';render();stats();save()
+}
+$('next').onclick=nextQ
+$('walk').onclick=()=>{if(!done)used=true;stepNo=stepNo===q.trace.length-1?0:stepNo+1;render();stats()}
+$('back').onclick=()=>{stepNo--;render()}
+$('comments').onchange=e=>{p.comments=e.target.selectedIndex;if(!done&&p.comments!==2)used=true;render();stats();save()}
+$('help').ontoggle=()=>{if(!done&&$('help').open){used=true;stats()}}
+$('typebox').onchange=e=>{p.type=e.target.checked;if(k===1&&!done){typed=p.type;used=true;choices();stats()}save()}
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(q.src());$('copy').textContent='Copied'}catch{let a=document.createElement('textarea');a.value=q.src();document.body.append(a);a.select();let success=document.execCommand('copy');a.remove();$('copy').textContent=success?'Copied':'Select code manually'}}
+$('sheet').innerHTML=[
+['Method header','public int twice(int x)','Write access, result type, name and inputs. Use void when nothing comes back.'],
+['Parameter','int x','Inside the method header, declare the type and local name.'],
+['Argument','twice(hours)','At the call, pass the value of hours. Java copies that value into x.'],
+['Return','return x * 2;','Leave the method and send the result to the caller.'],
+['Field','private int hours;','Inside the class, outside methods. Each employee stores its own hours.'],
+['Constructor','public Employee(int hours)\n{\n    this.hours = hours;\n}','Use the class name and omit the return type. Set up the new object.'],
+['Making an object','Employee e = new Employee(8);','Call the constructor. Store a reference to the employee in e.'],
+['Getter / accessor','public int getHours()\n{\n    return hours;\n}','Read the stored value. Empty parentheses mean no input.'],
+['Setter / mutator','public void setHours(int hours)\n{\n    this.hours = hours;\n}','Change the field on this object. The right side is the incoming value.'],
+['If / else','if (hours > 40)\n{\n    pay = 100;\n}\nelse\n{\n    pay = 80;\n}','Run the first block when true and the second when false.'],
+['For loop','for (int i = 0; i < 3; i++)','Start once, test before each pass and add one after each pass.'],
+['Making an array','int[] hours = {3, 5, 4};','Three values at positions 0, 1 and 2.'],
+['Looping through an array','int total = 0;\nfor (int i = 0; i < hours.length; i++)\n{\n    total += hours[i];\n}','i is the position. hours[i] is the value. Add the value to total.'],
+['Array parameter','static int first(int[] hours)\n{\n    return hours[0];\n}','The brackets tell Java the method accepts an array.'],
+['Two dimensions','grid[1][0]','Second row, first column.'],
+['String','name.charAt(0)','Read the first character.'],
+['Inheritance','class Manager extends Employee','A Manager is a kind of Employee.'],
+['Polymorphism','Employee e = new Manager(8);','An overridden instance method runs the version on the actual object.'],
+['Exceptions','catch (IOException ex)','After a try block, handle a file or stream problem.'],
+['Recursion','if (n == 0) return 0;\nreturn n + sum(n - 1);','For nonnegative n, stop at zero. Otherwise call sum with a smaller input.']
+].map(([a,b,c])=>'<div><b>'+a+'</b><code>'+esc(b)+'</code>'+c+'</div>').join('')
+nextQ()
+</script></html>
