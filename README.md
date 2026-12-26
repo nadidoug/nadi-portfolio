@@ -46,10 +46,8 @@ Then open [http://127.0.0.1:4174](http://127.0.0.1:4174).
 
 ## Featured work
 
-- [GuapClock](https://github.com/nadidoug/guapclock) — a Java desktop session timer and billing record tool for recording studios.
-- Email Campaign System — a Supabase and Resend workflow for signup, queued email delivery, and unsubscribe handling.
-- [JayNova Brands](https://github.com/nadidoug/jaydabrands) — a fictional creative studio and digital-product website demonstration.
-- [Folder Flow](https://github.com/nadidoug/folder-flow) — a Java utility for automating project folder setup.
+- [NadiOS Funnel](https://nadidoug.com/projects/nadios-funnel/) · [Demo source](projects/nadios-funnel/index.html) — test duplicate signups and consent with fictional contacts. This browser simulation omits the private Java backend and clears records on refresh.
+- [Java Code Reader](https://nadidoug.com/projects/java-code-reader/) · [Source](projects/java-code-reader/index.html) — practice 12 modules with guided traces and targeted feedback. Download the HTML file to use it offline.
 
 ## Repository documentation
 
