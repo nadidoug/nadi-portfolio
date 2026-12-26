@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>NadiOS Funnel | Nadir Douglas</title>
+<style>*{box-sizing:border-box}body{background:#101720;color:#f4f7fc;max-width:880px;padding:5vw;margin:auto;font:18px/1.5 system-ui}a,small{color:#7ee3c9}h1{font-size:clamp(36px,6vw,64px);letter-spacing:-2px;margin:32px 0 4px}form,section{background:#1b2735;border:1px solid #364559;padding:24px;border-radius:18px;margin:22px 0}select,button{display:block;font:inherit;border:0;padding:10px;border-radius:8px;margin:6px 0 16px;width:100%}button{background:#7ee3c9;font-weight:bold;cursor:pointer;color:#102022}li{margin:12px 0;overflow-wrap:anywhere}output{color:#9ff3dd}</style>
+<a href="/">← Nadir Douglas</a><h1>NadiOS Funnel</h1><small>Interactive prototype · Fictional records only</small>
+<p>Turn repeat signups into a single follow-up list. Try saving the same contact twice, then switch contacts and leave consent unchecked.</p>
+<form><label>Contact<select id="contact"><option>alex@example.com</option><option>sam@example.com</option><option>jo@example.com</option></select></label>
+<label>Goal<select id="goal"><option>Launch a stream</option><option>Grow an audience</option><option>Publish weekly</option></select></label>
+<label>Obstacle<select id="issue"><option>Equipment setup</option><option>Time management</option><option>Content planning</option></select></label>
+<label><input id="opt" type="checkbox" checked> Contact agreed to weekly emails</label>
+<button>Add to follow-up list</button><output aria-live="polite"></output></form>
+<section><strong id="count">0 contacts</strong><ol></ol><button id="reset">Reset demo</button></section>
+<p>This browser demo models the intake step of my Java application. It sends no emails and clears the list on refresh.</p><a href="https://github.com/nadidoug/nadi-portfolio/tree/main/projects/nadios-funnel">View demo source</a>
+<script>
+const get=id=>document.getElementById(id), list=document.querySelector('ol'),seen=new Set(), statusBox=document.querySelector('output');
+document.querySelector('form').onsubmit=e=>{
+ e.preventDefault();
+ const email=get('contact').value;
+ if(!get('opt').checked){statusBox.textContent='Skipped. Consent is required.';return}
+ if(seen.has(email)){statusBox.textContent='Duplicate skipped. The original entry stays on the list.';return}
+ seen.add(email);
+ const item=document.createElement('li');
+ item.textContent=[email,get('goal').value,get('issue').value,'Opted in'].join(' · ');
+ list.append(item);get('count').textContent=seen.size+(seen.size===1?' contact':' contacts');statusBox.textContent='Added '+email+'.'
+};
+get('reset').onclick=()=>{seen.clear();list.replaceChildren();get('count').textContent='0 contacts';statusBox.textContent='Demo reset.';document.querySelector('form').reset()};
+</script></html>
