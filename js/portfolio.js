@@ -80,20 +80,22 @@ const elements = {
 /* Insert each public repository URL below. Once configured, the expanded
    panel fetches and displays that repository's real README from GitHub. */
 const PROJECTS = {
-  "guapclock": {
-    reel: "Reel 001", title: "GuapClock",
-    summary: "A desktop booth-time clock for producers that tracks studio sessions, creates organized artist folders, and writes invoice records.",
-    stack: "Java / Swing / Desktop Systems / File Automation",
-    repo: "https://github.com/nadidoug/guapclock",
-    readme: "<span class='readme-label'>README preview</span><h2>GuapClock</h2><p>A room-readable session clock designed to make booth time obvious, organized, and hard to dispute.</p>"
-  },
-  "email-campaign": {
-    reel: "Reel 002", title: "Email Campaign System",
-    summary: "A real signup flow that saves subscribers in Supabase, queues welcome emails, sends through Resend, and gives every email a working unsubscribe link.",
-    stack: "Supabase / Edge Functions / GitHub Actions / Resend / Email Automation",
-    repo: "",
-    readme: "<span class='readme-label'>System preview</span><h2>Email Campaign System</h2><p>When someone joins the list, their email is saved in Supabase, a welcome email is placed into a queue, and a worker sends it through Resend. In simple terms: the website collects the lead, the database remembers them, and the system follows up automatically.</p><p>This keeps the subscriber list organized, makes the email process repeatable, and includes a one-click unsubscribe link so people can opt out cleanly.</p>"
-  },
+  "nadios-funnel": {
+  "reel": "Reel 001",
+  "title": "NadiOS Funnel",
+  "summary": "Turn repeat signups into a clean follow-up list. Test consent and duplicate handling with fictional contacts.",
+  "stack": "Java application · Interactive browser demo",
+  "repo": "https://github.com/nadidoug/nadi-portfolio/tree/main/projects/nadios-funnel",
+  "readme": "<p>Try adding one contact twice. Then turn off consent and see which records make the list. No email is sent.</p><a class=\"button\" href=\"/projects/nadios-funnel/\">Try NadiOS Funnel ↗</a>"
+},
+  "java-code-reader": {
+  "reel": "Reel 002",
+  "title": "Java Code Reader",
+  "summary": "Practice reading Java with step-by-step walkthroughs, targeted corrections and automatic review.",
+  "stack": "JavaScript · HTML · Local progress tracking",
+  "repo": "https://github.com/nadidoug/nadi-portfolio/tree/main/projects/java-code-reader",
+  "readme": "<p>Choose a topic, predict the output and step through the program. Scores stay in your browser.</p><a class=\"button\" href=\"/projects/java-code-reader/\">Try Java Code Reader ↗</a>"
+},
   "flash-gordon": {
     reel: "Reel 003", title: "Flash Gordon Electric & Solar",
     summary: "A client website I built and maintain for Flash Gordon Electric & Solar.",
@@ -363,7 +365,7 @@ async function openProject(projectKey) {
   } else frame.removeAttribute("src");
   projectDialog.showModal();
 
-  if (!project.repo) return;
+  if (!project.repo || project.repo.includes('/tree/')) return;
   const match = project.repo.match(/github\.com\/([^/]+)\/([^/#?]+)/i);
   if (!match) return;
   dialogReadme.innerHTML = "<span class='readme-label'>README</span><p>Loading from GitHub…</p>";
